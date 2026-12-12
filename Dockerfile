@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.11-slim AS builder
+FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 # CPU-only torch keeps the image ~1.5 GB smaller than the default CUDA wheel.
@@ -7,7 +7,7 @@ RUN pip install --prefix=/install torch --index-url https://download.pytorch.org
 COPY requirements.txt .
 RUN pip install --prefix=/install -r requirements.txt
 
-FROM python:3.11-slim
+FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080 HF_HOME=/opt/hf \
     DATABASE_PATH=/var/lib/agent/agent.db ENVIRONMENT=production
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
