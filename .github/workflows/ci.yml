@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: pip install ruff
       - run: ruff check .
@@ -20,7 +20,7 @@ jobs:
     strategy: {matrix: {python-version: ["3.11", "3.12"]}}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "${{ matrix.python-version }}", cache: pip}
       - run: pip install -r requirements-dev.txt
       # No LLM key and no network are needed: the suite uses a scripted LLM, a local mock claims API
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: pip install pip-audit -r requirements.txt
       - run: pip-audit
