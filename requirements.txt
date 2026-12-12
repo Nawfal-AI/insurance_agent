@@ -10,12 +10,12 @@ requests>=2.32,<3
 python-dotenv>=1,<2
 
 # LLM access (one is enough at runtime; all listed so LLM_PROVIDER can be switched without a rebuild)
-langchain-core>=0.3,<2
-langchain-anthropic>=0.3,<2
-langchain-openai>=0.3,<2
-langchain-groq>=0.3,<2
-langchain-google-genai>=2,<5
-langchain-ollama>=0.3,<2
+langchain-core>=1.9.2,<2
+langchain-anthropic>=1.9.0,<2
+langchain-openai>=1.8.8,<2
+langchain-groq>=1.2.1,<2
+langchain-google-genai>=4.6.0,<5
+langchain-ollama>=1.2.0,<2
 
 # Retrieval
 sentence-transformers>=3,<6
