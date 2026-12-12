@@ -19,5 +19,5 @@ langchain-ollama>=0.3,<2
 
 # Retrieval
 sentence-transformers>=3,<6
-pypdf>=4,<7          # PDF ingestion
+pypdf>=7.3.1,<8          # PDF ingestion
 # faiss-cpu>=1.8,<2  # optional: set retrieval.vector_backend: faiss
