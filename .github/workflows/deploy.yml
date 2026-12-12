@@ -7,7 +7,8 @@ permissions: {id-token: write, contents: read}      # OIDC: no long-lived AWS ke
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Runs only when an AWS deploy role is configured (repository variable AWS_DEPLOY_ROLE_ARN); otherwise skipped.
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     environment: production                          # configure required reviewers = manual approval gate
     env:

@@ -1,4 +1,0 @@
-Copy these files over the same paths in your repository (keep your .venv and .env).
-Then remove from the repository: HANDOVER.md and PARTNER_BRIEF.md (replaced by docs/PROJECT_BRIEF.md).
-Delete old v1 leftovers: agent.py tools.py documents.py test_tools.py index.html results app mlops mlruns mlruns.db venv.
-Run: pytest, then bash scripts/verify_all.sh

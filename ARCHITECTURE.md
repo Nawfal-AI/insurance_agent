@@ -13,9 +13,9 @@
 | Decision | Why |
 |-|-|
 | Custom ~300-line agent loop instead of `create_react_agent` | Needed approval pause/resume, per-step budgets, typed failure stages and a verification gate; each is a few lines here and unit-testable with a scripted LLM. LangGraph interrupts could do the same, trade-off is a dependency vs. control. |
-| Hybrid retrieval (dense + BM25 + RRF), titles embedded with bodies | Exact terms/ids (BM25) and paraphrase (dense) fail differently; v1 bug showed title text matters. |
+| Hybrid retrieval (dense + BM25 + RRF), titles embedded with bodies | Exact terms/ids (BM25) and paraphrase (dense) fail differently; an early retrieval bug showed that title text matters. |
 | Persisted index with corpus+embedder fingerprint | Rebuilt only when inputs change; baked into the image so containers start read-only and offline. |
-| Verifier as code, not prompt | NOTES.md: three prompt rounds traded one failure for another. |
+| Verifier as code, not prompt | Three rounds of prompt tuning only traded one failure mode for another, so grounding is checked by code. |
 | Role-filtered tool list | The model can't call (or be injected into calling) what it is never shown; server re-checks anyway. |
 | Four-eyes approvals, idempotency keys on writes | Humans gate side effects; retries can't double-write. |
 | Spans in SQLite **and** JSON logs | SQLite for the `/v1/traces` API and SLO windows; logs/EMF for durable, queryable history in CloudWatch. |

@@ -189,7 +189,7 @@ def test_extra_tool_calls_beyond_cap_get_error_responses():
     many = LLMResponse(tool_calls=[ToolCallReq(f"c{i}", "lookup_term", {"term": "deductible"}) for i in range(6)],
                        usage=Usage(10, 5))
     env = Env([many, text("ok")], **{"limits__max_tool_calls_per_step": 2})
-    r = env.run()
+    env.run()
     tool_msgs = [m for m in env.llm.calls[1]["messages"] if m["role"] == "tool"]
     assert len(tool_msgs) == 6 and sum("too_many_calls" in m["content"] for m in tool_msgs) == 4
 

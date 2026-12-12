@@ -232,7 +232,8 @@ docs/              requirements map, runbook, screenshots
 * The policy corpus is synthetic. Replace it with real, anonymised documents and extend the golden set with human
   labelled cases before drawing conclusions about quality.
 * Not yet executed by the author: runs against a live model provider, the multilingual embedding model in the
-  evaluation, the Docker build, the GitHub Actions pipelines and the AWS deployment files.
+  evaluation, the deploy workflow and the AWS deployment files. Continuous integration (lint, tests, retrieval gate,
+  dependency audit and secret scan) runs on GitHub Actions.
 * The verifier proves that citations and numbers trace back to evidence. It does not prove semantic faithfulness, and
   a model judge based check is a planned addition.
 * Personal data redaction is pattern based, the rate limiter is per process, and API keys are an interim step before
@@ -247,7 +248,6 @@ docs/              requirements map, runbook, screenshots
 * `DEPLOYMENT.md`: containers, AWS and release steps.
 * `CONTRIBUTING.md`: workflow, commit style and review rules.
 * `docs/REQUIREMENTS_MAP.md`: capability to code and test mapping.
-* `NOTES.md`: engineering log with the defects found and fixed along the way.
 
 ## License
 

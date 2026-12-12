@@ -1,5 +1,5 @@
 """Document loading (md/txt/pdf) and chunking with overlap. Each chunk keeps its document title,
-because titles carry the coverage name that clause bodies often omit (see NOTES.md, retrieval bug)."""
+because titles carry the coverage name that clause bodies often omit (an early retrieval bug showed this)."""
 from __future__ import annotations
 
 import re

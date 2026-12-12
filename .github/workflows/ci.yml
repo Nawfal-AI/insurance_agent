@@ -33,12 +33,16 @@ jobs:
 
   security:
     runs-on: ubuntu-latest
+    permissions: {contents: read, pull-requests: read}
     steps:
+      # Full history: the secret scan inspects every commit in the pushed range.
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
-      - run: pip install pip-audit -r requirements.txt
-      - run: pip-audit
+      - run: pip install pip-audit
+      # Audit the declared runtime dependencies, not the runner's own tooling.
+      - run: pip-audit -r requirements.txt
       - uses: gitleaks/gitleaks-action@v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
 

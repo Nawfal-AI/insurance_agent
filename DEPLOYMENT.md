@@ -4,7 +4,7 @@
 ```bash
 pip install -r requirements-dev.txt
 cp .env.example .env
-EMBEDDER_KIND=hashing python -m insurance_agent.mock_claims --port 9000 &
+EMBEDDER_KIND=hashing python -m insurance_agent.mock_claims &
 EMBEDDER_KIND=hashing python serve.py        # http://localhost:8080  (health: /health, readiness: /ready)
 ```
 Docker: `docker compose build`, then `docker compose up` (API and mock claims). Streamlit runs on the host: `streamlit run frontend/streamlit_app.py`.
@@ -21,4 +21,4 @@ The image bakes the embedding model + index, runs as UID 10001, and works with a
 
 Before go-live: fill `llm.pricing_usd_per_mtok`, run `python -m evals.run_agent` against the production model and set
 `configs/eval_thresholds.yaml` from the observed numbers, and confirm the LLM provider's data-residency terms.
-**None of the AWS pieces were executed while building this repo, validate them in a sandbox account first.**
+**The AWS definitions have not been executed against a live account. Validate them in a sandbox account first.**

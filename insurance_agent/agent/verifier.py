@@ -1,4 +1,4 @@
-"""Post-hoc answer verification. NOTES.md concluded that prompt rules alone can't police grounding;
+"""Post-hoc answer verification. Prompt rules alone cannot police grounding, so
 this makes it a hard, deterministic gate:
 
   1. every [chunk_id] citation must be a clause actually retrieved in THIS run;

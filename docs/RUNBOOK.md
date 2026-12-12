@@ -38,8 +38,8 @@ Supervisors use the *Approvals* tab or `GET /v1/approvals/pending` → `POST /v1
 ## Streamlit front end (caseworker chat + supervisor approvals)
 ```bash
 source .venv/bin/activate
-python -m insurance_agent.mock_claims --port 9000        # terminal 1
-uvicorn serve:app --port 8080                             # terminal 2 (backend must be up first)
+python -m insurance_agent.mock_claims                    # terminal 1 (port 9000)
+python serve.py                                           # terminal 2 (port 8080, backend must be up first)
 BACKEND_URL=http://localhost:8080 streamlit run frontend/streamlit_app.py   # terminal 3 -> http://localhost:8501
 ```
 With auth enabled, paste an API key in the sidebar and press **Sign in**: the UI shows who you are and shows your own

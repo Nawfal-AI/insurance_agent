@@ -5,6 +5,8 @@ on:
 permissions: {contents: read}
 jobs:
   eval:
+    # Runs only when a live provider is configured (repository variable EVAL_LLM_PROVIDER plus its API key secret).
+    if: ${{ vars.EVAL_LLM_PROVIDER != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
