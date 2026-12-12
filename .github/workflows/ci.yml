@@ -9,8 +9,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: pip install ruff
       - run: ruff check .
@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy: {matrix: {python-version: ["3.11", "3.12"]}}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: {python-version: "${{ matrix.python-version }}", cache: pip}
       - run: pip install -r requirements-dev.txt
       # No LLM key and no network are needed: the suite uses a scripted LLM, a local mock claims API
@@ -36,21 +36,21 @@ jobs:
     permissions: {contents: read, pull-requests: read}
     steps:
       # Full history: the secret scan inspects every commit in the pushed range.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: pip install pip-audit
       # Audit the declared runtime dependencies, not the runner's own tooling.
       - run: pip-audit -r requirements.txt
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
 
   docker:
     runs-on: ubuntu-latest
     needs: [lint, test]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build -t insurance-agent:ci .
       - uses: aquasecurity/trivy-action@v0.36.0
         with: {image-ref: "insurance-agent:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
