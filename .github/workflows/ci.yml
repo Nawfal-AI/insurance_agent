@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t insurance-agent:ci .
-      - uses: aquasecurity/trivy-action@0.24.0
+      - uses: aquasecurity/trivy-action@0.36.0
         with: {image-ref: "insurance-agent:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
       - name: Container boots read-only as non-root and answers /health
         run: |
