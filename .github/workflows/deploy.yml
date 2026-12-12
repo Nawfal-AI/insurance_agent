@@ -1,0 +1,43 @@
+name: Deploy
+on:
+  workflow_run: {workflows: [CI], types: [completed], branches: [main]}
+  workflow_dispatch:
+concurrency: {group: deploy-production, cancel-in-progress: false}
+permissions: {id-token: write, contents: read}      # OIDC: no long-lived AWS keys in GitHub secrets
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: production                          # configure required reviewers = manual approval gate
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}"}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: build
+        run: |
+          IMAGE=${{ steps.ecr.outputs.registry }}/$ECR_REPOSITORY:${{ github.sha }}
+          docker build -t "$IMAGE" . && docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      - id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: infra/aws/ecs_task_definition.json
+          container-name: insurance-agent
+          image: ${{ steps.build.outputs.image }}
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          wait-for-service-stability: true           # service has deploymentCircuitBreaker{rollback:true}
+      - name: Post-deploy smoke test
+        run: scripts/smoke_test.sh
+        env: {BASE_URL: "${{ vars.PUBLIC_BASE_URL }}", API_KEY: "${{ secrets.SMOKE_TEST_API_KEY }}"}

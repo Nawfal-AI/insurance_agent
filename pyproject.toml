@@ -1,0 +1,19 @@
+[project]
+name = "insurance-agent"
+version = "3.0.0"
+description = "Grounded, observable, permissioned LLM agent for insurance policy Q&A"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["evals/reports"]
+
+[tool.ruff.lint]
+# Deliberately minimal (syntax errors + pyflakes): widen to "I","B","S","UP" once `ruff check` has been run clean locally.
+select = ["E9", "F"]

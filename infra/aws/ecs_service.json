@@ -1,0 +1,16 @@
+{
+  "_comment": "Input for `aws ecs create-service --cli-input-json file://ecs_service.json`. desiredCount MUST stay 1 while the runtime store is SQLite (see README 'Known limits'). Point the ALB target group health check at /ready.",
+  "cluster": "YOUR_CLUSTER",
+  "serviceName": "insurance-agent",
+  "taskDefinition": "insurance-agent",
+  "desiredCount": 1,
+  "launchType": "FARGATE",
+  "deploymentConfiguration": {
+    "minimumHealthyPercent": 100,
+    "maximumPercent": 200,
+    "deploymentCircuitBreaker": {"enable": true, "rollback": true}
+  },
+  "healthCheckGracePeriodSeconds": 60,
+  "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-PRIVATE-A"], "securityGroups": ["sg-AGENT"], "assignPublicIp": "DISABLED"}},
+  "loadBalancers": [{"targetGroupArn": "arn:aws:elasticloadbalancing:eu-central-1:YOUR_ACCOUNT_ID:targetgroup/insurance-agent/XXXX", "containerName": "insurance-agent", "containerPort": 8080}]
+}

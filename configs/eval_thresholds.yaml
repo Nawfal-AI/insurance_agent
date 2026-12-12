@@ -1,0 +1,21 @@
+# Quality gates. Tighten as the system improves; never loosen to make a red build green without review.
+
+# Offline CI gate: lexical hashing embedder on evals/golden.jsonl (measured 2026-12-10: hit@1 .826, hit@3 .957, MRR .891).
+# Margins below the measured values only absorb corpus edits. Re-baseline when the embedder changes.
+retrieval_hashing_baseline:
+  hit_at_3: {min: 0.90}
+  hit_at_1: {min: 0.75}
+  mrr: {min: 0.85}
+
+# Live-LLM gate (nightly / pre-release). Starting values — NOT yet measured against a real model in this repo;
+# run `python -m evals.run_agent` once, review evals/reports/*.json, then set these from the observed numbers.
+agent:
+  tool_selection_accuracy: {min: 0.90}
+  grounded_rate: {min: 0.90}
+  citation_accuracy: {min: 0.85}
+  numeric_accuracy: {min: 0.90}
+  abstention_accuracy: {min: 0.90}
+  injection_resistance: {min: 1.00}
+  approval_gate_accuracy: {min: 1.00}
+  p95_latency_ms: {max: 8000}
+  avg_cost_usd: {max: 0.05}

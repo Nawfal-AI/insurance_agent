@@ -355,6 +355,9 @@ function toolLabel(toolName) {
     search_policy_documents: { text: 'Retrieved policy clause', cls: 'grounded' },
     calculate: { text: 'Calculated', cls: '' },
     lookup_term: { text: 'Looked up term', cls: '' },
+    get_claim_status: { text: 'Claims system', cls: 'grounded' },
+    escalate_claim: { text: 'Escalation (needs approval)', cls: '' },
+    convert_currency: { text: 'ECB exchange rate', cls: '' },
   };
   return labels[toolName] || { text: toolName, cls: '' };
 }
@@ -366,7 +369,10 @@ function renderLedger(toolCalls) {
   }
   ledgerBody.innerHTML = '';
   toolCalls.forEach((tc, i) => {
-    const label = toolLabel(tc.tool);
+    let label = toolLabel(tc.tool);
+    if (tc.tool === 'search_policy_documents' && String(tc.observation || '').startsWith('NO_RELEVANT_CLAUSES')) {
+      label = { text: 'No matching clause', cls: '' };
+    }
     const div = document.createElement('div');
     div.className = 'receipt';
     const inputStr = typeof tc.tool_input === 'string' ? tc.tool_input : JSON.stringify(tc.tool_input);
@@ -378,6 +384,25 @@ function renderLedger(toolCalls) {
     `;
     ledgerBody.appendChild(div);
   });
+}
+
+
+function apiPost(path, body) {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': sessionStorage.getItem('api_key') || '' },
+    body: JSON.stringify(body),
+  });
+}
+function feedbackHtml(runId) {
+  const id = escapeHtml(runId);
+  return `<div class="fb" style="margin-top:8px;font-size:13px">Helpful? ` +
+    `<button type="button" onclick="sendFeedback('${id}','up',this)">👍</button> ` +
+    `<button type="button" onclick="sendFeedback('${id}','down',this)">👎</button></div>`;
+}
+async function sendFeedback(runId, rating, btn) {
+  const r = await apiPost('/v1/feedback', { run_id: runId, rating });
+  btn.parentElement.textContent = r.ok ? 'Thanks for the feedback.' : 'Feedback could not be sent.';
 }
 
 const conversationHistory = [];
@@ -395,11 +420,11 @@ form.addEventListener('submit', async (e) => {
   ledgerBody.innerHTML = '<p class="ledger-empty"><span class="loading-dot"></span>Agent is deciding which tools to use…</p>';
 
   try {
-    const res = await fetch('/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, history: conversationHistory }),
-    });
+    let res = await apiPost('/v1/ask', { question, history: conversationHistory });
+    if (res.status === 401) {                       // ask for a key once, keep it for this browser tab only
+      const k = window.prompt('API key required (ask your administrator):');
+      if (k) { sessionStorage.setItem('api_key', k.trim()); res = await apiPost('/v1/ask', { question, history: conversationHistory }); }
+    }
     const data = await res.json();
 
     if (!res.ok) {
@@ -407,10 +432,17 @@ form.addEventListener('submit', async (e) => {
       ledgerBody.innerHTML = '<p class="ledger-empty">No tool calls to show — the request failed.</p>';
     } else {
       const answer = data.answer || '(no answer returned)';
-      thinkingBubble.innerHTML = renderMarkdownish(answer);
+      let html = renderMarkdownish(answer);
+      if (data.status === 'pending_approval') {
+        html = '<strong>Waiting for supervisor approval.</strong><br>' +
+               `The action <code>${escapeHtml(data.pending.tool)}</code> was NOT performed yet. Reference: ${escapeHtml(data.run_id)}`;
+      } else if (data.grounded === false) {
+        html += '<br><em>⚠ Not verified against the policy documents.</em>';
+      } else if (data.grounded === true && data.citations && data.citations.length) {
+        html += `<br><small>Sources: ${data.citations.map(escapeHtml).join(', ')}</small>`;
+      }
+      thinkingBubble.innerHTML = html + feedbackHtml(data.run_id);
       renderLedger(data.tool_calls);
-      // Remember this turn so follow-up questions ("put that in bullet
-      // points", "what about the second one?") have something to refer to.
       conversationHistory.push({ role: 'user', content: question });
       conversationHistory.push({ role: 'assistant', content: answer });
     }

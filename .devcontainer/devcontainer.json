@@ -1,0 +1,7 @@
+{
+  "name": "insurance-agent",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "postCreateCommand": "pip install -r requirements-dev.txt && pre-commit install",
+  "forwardPorts": [8080, 9000, 8501],
+  "containerEnv": {"ENVIRONMENT": "development", "LLM_PROVIDER": "demo", "EMBEDDER_KIND": "hashing", "AUTH_DISABLED": "true"}
+}

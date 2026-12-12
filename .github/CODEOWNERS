@@ -1,0 +1,5 @@
+# Changes to security-sensitive paths need an owner's review.
+/insurance_agent/security/   @Nawfal-AI
+/insurance_agent/tools/      @Nawfal-AI
+/infra/                      @Nawfal-AI
+/.github/workflows/          @Nawfal-AI

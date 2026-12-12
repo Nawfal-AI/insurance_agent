@@ -1,0 +1,70 @@
+# aws cloudformation deploy --template-file infra/aws/cloudwatch_alarms.yaml --stack-name insurance-agent-alarms \
+#   --parameter-overrides AlarmTopicArn=arn:aws:sns:eu-central-1:ACCOUNT:oncall
+# Metrics come from the Embedded Metric Format lines the app writes (namespace InsuranceAgent).
+AWSTemplateFormatVersion: "2010-09-09"
+Description: SLO alarms for the insurance agent (latency, errors, grounding/accuracy, cost)
+Parameters:
+  AlarmTopicArn: {Type: String}
+  P95LatencyMs: {Type: Number, Default: 6000}
+  HourlyCostUsd: {Type: Number, Default: 5}
+Resources:
+  LatencyP95:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insurance-agent-latency-p95
+      Namespace: InsuranceAgent
+      MetricName: run_latency_ms
+      Dimensions: [{Name: Service, Value: insurance-agent}]
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: {Ref: P95LatencyMs}
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [{Ref: AlarmTopicArn}]
+  ErrorRate:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insurance-agent-error-rate
+      Namespace: InsuranceAgent
+      MetricName: run_error
+      Dimensions: [{Name: Service, Value: insurance-agent}]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [{Ref: AlarmTopicArn}]
+  GroundedRateLow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insurance-agent-grounded-rate-low
+      AlarmDescription: Share of answers passing the grounding verifier fell - check retrieval/index/model/prompt changes (docs/RUNBOOK.md).
+      Namespace: InsuranceAgent
+      MetricName: run_grounded
+      Dimensions: [{Name: Service, Value: insurance-agent}]
+      Statistic: Average
+      Period: 900
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 0.9
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [{Ref: AlarmTopicArn}]
+  HourlyCost:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: insurance-agent-cost-per-hour
+      Namespace: InsuranceAgent
+      MetricName: run_cost_usd
+      Dimensions: [{Name: Service, Value: insurance-agent}]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: {Ref: HourlyCostUsd}
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [{Ref: AlarmTopicArn}]

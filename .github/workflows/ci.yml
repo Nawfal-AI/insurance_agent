@@ -1,0 +1,59 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request: {branches: [main]}
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install ruff
+      - run: ruff check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {python-version: ["3.11", "3.12"]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python-version }}", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      # No LLM key and no network are needed: the suite uses a scripted LLM, a local mock claims API
+      # and a deterministic embedder. A test that silently passes on HTTP 500 is a bug, not a feature.
+      - run: pytest --cov=insurance_agent --cov-report=term-missing
+        env: {EMBEDDER_KIND: hashing, AUTH_DISABLED: "true"}
+      - name: Retrieval quality gate
+        run: python -m evals.run_retrieval
+        env: {EMBEDDER_KIND: hashing}
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install pip-audit -r requirements.txt
+      - run: pip-audit
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t insurance-agent:ci .
+      - uses: aquasecurity/trivy-action@0.24.0
+        with: {image-ref: "insurance-agent:ci", severity: "CRITICAL,HIGH", exit-code: "1", ignore-unfixed: true}
+      - name: Container boots read-only as non-root and answers /health
+        run: |
+          docker run -d --name t --read-only --tmpfs /tmp -v agentdata:/var/lib/agent -p 8080:8080 \
+            -e ENVIRONMENT=development -e AUTH_DISABLED=true -e LLM_PROVIDER=demo insurance-agent:ci
+          for i in $(seq 1 30); do curl -fsS localhost:8080/health && break || sleep 2; done
+          curl -fsS localhost:8080/ready
+          docker exec t id -u | grep -qx 10001

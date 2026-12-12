@@ -1,0 +1,92 @@
+# Single source of truth for runtime behaviour. Tracked in git so every change is
+# reviewable. Environment variables override the values marked (env: NAME).
+version: "3.0.0"
+prompt_version: "v2.3"
+domain: "Swiss health insurance (KVG/LAMal) — synthetic demo corpus"
+
+llm:
+  provider: groq                  # (env: LLM_PROVIDER) anthropic|openai|groq|google|ollama|demo
+  fallback_provider: ""           # (env: LLM_FALLBACK_PROVIDER) used after primary retries are exhausted
+  models:                         # (env: ANTHROPIC_MODEL, OPENAI_MODEL, GROQ_MODEL, GEMINI_MODEL, OLLAMA_MODEL)
+    anthropic: "claude-sonnet-5-5"
+    openai: "gpt-4o"
+    groq: "openai/gpt-oss-20b"
+    google: "gemini-flash-latest"
+    ollama: "llama3.1"
+    demo: "extractive-demo"
+  temperature: 0
+  max_tokens: 1024
+  timeout_s: 30
+  max_retries: 2
+  backoff_s: 0.5
+  # USD per 1M tokens. FILL IN from your provider's price page; unknown/zero entries are
+  # reported as "unpriced" in /v1/monitoring/status instead of silently reporting $0 spend.
+  pricing_usd_per_mtok:
+    claude-sonnet-5-5: {input: 0.0, output: 0.0}
+    gpt-4o: {input: 0.0, output: 0.0}
+    openai/gpt-oss-20b: {input: 0.0, output: 0.0}
+    gemini-flash-latest: {input: 0.0, output: 0.0}
+    llama3.1: {input: 0.0, output: 0.0}
+    extractive-demo: {input: 0.0, output: 0.0}
+
+retrieval:
+  corpus_dir: data/corpus
+  index_dir: data/index
+  embedder:
+    kind: sentence_transformers   # (env: EMBEDDER_KIND) sentence_transformers | hashing
+    model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2   # DE/FR/EN
+    hashing_dim: 768
+  vector_backend: numpy           # numpy (exact, dependency-free) | faiss (needs faiss-cpu)
+  chunk_words: 140
+  chunk_overlap_words: 25
+  top_k: 4
+  candidate_k: 20
+  rrf_k: 60
+  dense_weight: 1.0
+  bm25_weight: 1.0
+  min_dense_score: 0.30           # hits below BOTH thresholds are dropped -> "no relevant clauses"
+  min_bm25_score: 3.0
+  rerank: false                   # hook exists (retriever.reranker); off until a reranker is chosen
+
+limits:
+  max_steps: 6
+  max_tool_calls_per_step: 4
+  run_token_budget: 20000
+  tool_timeout_s: 10
+  max_question_chars: 2000
+  max_history_turns: 10
+  max_tool_output_chars: 4000
+  rate_limit_per_min: 20
+  user_daily_cost_usd: 5.0        # 0 disables; only meaningful once pricing is filled in
+
+guardrails:
+  block_prompt_injection: false   # true = reject; false = flag + trace + keep tools least-privilege
+  require_citations: true
+  fallback_message: "I could not produce an answer that is fully supported by the policy documents. Please contact your advisor."
+
+tools:
+  approval_required: [escalate_claim]       # write actions need a second person
+  allow_self_approval: false                # four-eyes principle
+  allowed_hosts: ["api.frankfurter.dev", "localhost", "127.0.0.1", "mock-claims"]
+  claims_api:
+    base_url: "http://localhost:9000"       # (env: CLAIMS_API_BASE_URL)
+    timeout_s: 5
+  fx_api:
+    base_url: "https://api.frankfurter.dev/v1"   # (env: FX_API_BASE_URL) public ECB rates, no key
+    timeout_s: 5
+  breaker: {failure_threshold: 5, cooldown_s: 30}
+
+storage:
+  database_path: data/runtime/agent.db      # (env: DATABASE_PATH) SQLite; see README "Known limits"
+  retention_days: 30                         # PII-minimisation: run text purged after this
+
+slo:                                          # evaluated by /v1/monitoring/status and the CloudWatch alarms
+  window_minutes: 60
+  min_samples: 20
+  p95_latency_ms: 6000        # the original brief asked for 2000; unrealistic for a multi-step tool agent
+                              # on a hosted LLM — measure first, then tighten.
+  max_error_rate: 0.05
+  min_grounded_rate: 0.90
+  max_avg_cost_usd: 0.05
+  min_positive_feedback_rate: 0.70
+  min_feedback_samples: 10

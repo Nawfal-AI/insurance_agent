@@ -1,0 +1,6 @@
+{
+  "deductible": {"en": "The amount the policyholder pays out of pocket before the insurer covers the remaining cost of a claim.", "de": "Selbstbehalt: Betrag, den die versicherte Person zuerst selbst bezahlt, bevor der Versicherer den Rest eines Schadens übernimmt.", "fr": "Franchise : montant que l'assuré paie lui-même avant que l'assureur ne prenne en charge le solde d'un sinistre."},
+  "exclusion": {"en": "A specific condition or circumstance explicitly not covered by the policy.", "de": "Ausschluss: Ein Umstand, der ausdrücklich nicht versichert ist.", "fr": "Exclusion : circonstance expressément non couverte par la police."},
+  "arbitration": {"en": "A dispute-resolution process outside of court, where a neutral third party makes a binding decision.", "de": "Schiedsverfahren: Streitbeilegung ausserhalb der Gerichte durch eine neutrale Drittperson mit verbindlichem Entscheid.", "fr": "Arbitrage : procédure de règlement des litiges hors tribunal, avec décision contraignante d'un tiers neutre."},
+  "premium": {"en": "The amount the policyholder pays (typically periodically) to maintain active coverage.", "de": "Prämie: Betrag, den die versicherte Person regelmässig zahlt, um den Versicherungsschutz aufrechtzuerhalten.", "fr": "Prime : montant que l'assuré paie (en général périodiquement) pour maintenir sa couverture."}
+}

@@ -1,0 +1,12 @@
+.git
+.github
+.venv
+__pycache__
+tests
+evals/reports
+data/runtime
+data/index
+mlruns*
+docs
+*.md
+!README.md

@@ -1,0 +1,7 @@
+claim_id,policy_ref,coverage,incident_date,filed_date,status,amount_chf
+CLM-2026-0001,P-100001,liability,2026-01-10,2026-01-20,paid,1200.00
+CLM-2026-0002,P-100002,legal_defense,2026-02-01,2026-03-15,denied,3500.00
+CLM-2026-0003,P-100003,liability,2026-03-05,2026-03-12,in_review,800.50
+CLM-2026-0004,P-100001,foreign_treatment,2026-04-02,2026-04-10,approved,15000.00
+CLM-2026-0005,P-100004,liability,2026-05-20,2026-06-30,received,450.00
+CLM-2026-0006,P-100005,legal_defense,2026-06-01,2026-06-05,in_review,9800.00

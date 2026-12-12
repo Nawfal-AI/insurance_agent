@@ -1,30 +1,12 @@
-# Policy Document Corpus
+# Corpus (SYNTHETIC)
 
-## Current corpus
-The default corpus in `documents.py` uses **synthetic Swiss public health
-insurance (KVG / LAMal) clauses** for demonstration purposes.
+Every file here is invented demo text, **not** real KVG/LAMal or policy language. One Markdown file per
+clause with a short header (`id`, `title` and `lang` lines, then a blank line). `id` + chunk number form the citation key, e.g.
+`[policy_003_claim_process#0]`.
 
-## Replacing with real documents
+Replace with real, anonymised documents (`.md`, `.txt`, `.pdf`, PDF needs `pypdf`), then rebuild:
 
-1. Place your PDF or plain-text policy documents in this folder.
-2. Update `documents.py` (or replace it with a PDF loader):
+    python -m insurance_agent.rag.ingest
 
-```python
-# Example: load from PDFs using LangChain
-from langchain_community.document_loaders import PyPDFDirectoryLoader
-
-loader = PyPDFDirectoryLoader("data/corpus/")
-docs = loader.load_and_split()
-```
-
-3. Re-index by restarting the server (the FAISS index is built at startup).
-
-## Real public sources for Swiss insurance documents
-- **BAG (Bundesamt für Gesundheit)**: https://www.bag.admin.ch/bag/de/home/versicherungen/krankenversicherung.html
-- **FINMA**: https://www.finma.ch/en/supervision/insurance/
-- KVG/LAMal consolidated legislation: https://www.fedlex.admin.ch/eli/cc/1995/1328_1328_1328/en
-
-## GDPR / data protection note
-If you use real customer policy documents, ensure they are anonymised before
-indexing. The vector store (FAISS) stores embeddings on disk — treat the
-`faiss_index/` folder with the same confidentiality as the source documents.
+Sources of real Swiss material: BAG (bag.admin.ch), FINMA (finma.ch), Fedlex (fedlex.admin.ch).
+The persisted index (`data/index/`) is derived data: treat it with the same confidentiality as the corpus.

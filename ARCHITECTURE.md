@@ -1,75 +1,30 @@
 # Architecture
 
-## System diagram
+## Request flow
+1. `api/app.py`: authenticates `X-API-Key` → `Principal(user, role)`; request-id, latency, JSON access log, error mapping.
+2. `service.py`: permission check, per-user rate limit, input guardrails (empty/oversize, injection flag), daily cost cap.
+3. `agent/runner.py`: loop with hard bounds (`max_steps`, `run_token_budget`); LLM call with retries, backoff, **sticky fallback provider**.
+4. Per tool call: unknown? → role allowed? → JSON-schema valid? → **approval needed? (pause)** → execute in a worker with timeout →
+   sanitise output (embedded instructions removed) → record. Errors become model-visible `ERROR[stage]` observations, so the model can recover.
+5. Final answer → `agent/formatting.py` (any raw JSON from a tool result becomes plain sentences) → `agent/verifier.py` → pass | one repair turn | safe fallback (the unverified text is only kept in the trace).
+6. Persist run (+ transient state if pending), emit metrics (Prometheus + CloudWatch EMF), log a `run_failure` event with the root-cause span.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        USER LAYER                           │
-│  Streamlit UI (port 8501)   │   REST client / curl          │
-└──────────────┬──────────────┴───────────────────────────────┘
-               │ HTTP POST /ask
-┌──────────────▼──────────────────────────────────────────────┐
-│                  API LAYER  (FastAPI, port 8080)             │
-│  /health  /metrics  /ask                                     │
-│  LoggingMiddleware → structured JSON → CloudWatch Logs       │
-└──────────────┬──────────────────────────────────────────────┘
-               │
-┌──────────────▼──────────────────────────────────────────────┐
-│               AGENT LAYER  (LangGraph ReAct)                 │
-│                                                              │
-│  Question → LLM decides which tool to call → observes result │
-│           → repeats until ready to answer                    │
-│                                                              │
-│  Tools:                                                      │
-│    search_policy_documents  ──► FAISS vector store           │
-│    calculate                    (MiniLM-L6 embeddings)       │
-│    lookup_term              ──► in-memory glossary           │
-└──────────────┬──────────────────────────────────────────────┘
-               │
-┌──────────────▼──────────────────────────────────────────────┐
-│                   LLM LAYER                                  │
-│  Provider-agnostic (Anthropic / OpenAI / Groq / Ollama)      │
-│  Configured via LLM_PROVIDER env var                         │
-└─────────────────────────────────────────────────────────────┘
+## Key decisions
+| Decision | Why |
+|-|-|
+| Custom ~300-line agent loop instead of `create_react_agent` | Needed approval pause/resume, per-step budgets, typed failure stages and a verification gate; each is a few lines here and unit-testable with a scripted LLM. LangGraph interrupts could do the same, trade-off is a dependency vs. control. |
+| Hybrid retrieval (dense + BM25 + RRF), titles embedded with bodies | Exact terms/ids (BM25) and paraphrase (dense) fail differently; v1 bug showed title text matters. |
+| Persisted index with corpus+embedder fingerprint | Rebuilt only when inputs change; baked into the image so containers start read-only and offline. |
+| Verifier as code, not prompt | NOTES.md: three prompt rounds traded one failure for another. |
+| Role-filtered tool list | The model can't call (or be injected into calling) what it is never shown; server re-checks anyway. |
+| Four-eyes approvals, idempotency keys on writes | Humans gate side effects; retries can't double-write. |
+| Spans in SQLite **and** JSON logs | SQLite for the `/v1/traces` API and SLO windows; logs/EMF for durable, queryable history in CloudWatch. |
+| SQLite store, 1 task | Simplicity now; the interface is small enough to swap for Postgres. |
 
-INFRASTRUCTURE (AWS)
-  ECS Fargate task  ──  ECR image registry
-  Secrets Manager   ──  API keys
-  CloudWatch Logs   ──  structured JSON logs
-  GitHub Actions    ──  CI/CD (lint → test → build → deploy)
-```
+## Failure stages (metric label, trace field, runbook key)
+`input_rejected rate_limited budget_exceeded llm_error llm_timeout tool_unknown permission_denied invalid_args tool_error
+tool_timeout upstream_error circuit_open retrieval_empty grounding_failed approval_rejected max_steps output_blocked internal_error`
 
-## Data flow for a single query
-
-```
-1. User types: "What is my deductible if I file 3 claims this year?"
-2. FastAPI /ask receives the question
-3. LoggingMiddleware starts the latency clock
-4. LangGraph agent sends question + system prompt to LLM
-5. LLM decides: call search_policy_documents("deductible multiple claims")
-6. FAISS returns top-3 matching policy clauses
-7. LLM reads clauses, decides: call calculate("500 + 500")  (deductible increase)
-8. LLM formulates answer citing policy section IDs
-9. FastAPI returns {answer, tool_calls} as JSON
-10. Latency logged to CloudWatch; response time in X-Latency-Ms header
-```
-
-## Key design decisions
-
-| Decision | Rationale |
-|---|---|
-| FAISS (not OpenSearch) | Zero infrastructure overhead for phase 1; swap path documented |
-| Sentence Transformers (not OpenAI embeddings) | No per-query embedding cost; runs on CPU |
-| LangGraph ReAct | Transparent tool-call trace; easier to audit than a chain |
-| Stateless API | Simplifies deployment; history passed by client |
-| Structured JSON logs | CloudWatch Logs Insights queries work without a parser |
-
-## Swap guide for production scale-up
-
-| Component | Development | Production (high load) |
-|---|---|---|
-| Vector store | FAISS (in-memory) | AWS OpenSearch Serverless |
-| Embeddings | sentence-transformers (CPU) | AWS Bedrock Titan Embeddings |
-| Secrets | `.env` file | AWS Secrets Manager |
-| Logging | stdout JSON | CloudWatch Logs + Insights |
-| Deployment | `uvicorn` direct | ECS Fargate behind ALB |
+## Data
+* Unstructured: `data/corpus/*.md|txt|pdf` → chunks (140 words, 25 overlap) → embeddings + BM25. Citation key = `doc_id#n`.
+* Structured: `data/structured/claims.csv` validated by `structured.py` (typed, pattern/enum/date/uniqueness checks, row-level error report); served by the mock claims API; `glossary.json`.

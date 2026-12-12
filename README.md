@@ -1,150 +1,233 @@
-# Insurance Agent — Production
+# Insurance Agent
 
-A production-grade LLM-powered Q&A assistant for Swiss public health insurance (KVG / LAMal) documents. Built to demonstrate the full journey from a research prototype to an industrialised system deployed on AWS.
+A grounded, observable and permissioned LLM agent for insurance policy questions. It answers from retrieved policy
+clauses in German, French and English, cites every clause it uses, calls real HTTP APIs as tools, and pauses for human
+approval before it changes anything in a claims system.
 
-> Built as a portfolio project targeting real-world ML engineering requirements: partner brief, latency budgets, GDPR-compliant logging, versioned configs, CI/CD, and a non-technical user interface.
+The project is built to show how an AI agent should be engineered for a regulated setting: answers are checked in code
+instead of trusted, every run leaves a trace, every action is permissioned, and quality is measured with an evaluation
+set instead of asserted.
 
----
-
-## Screenshots
-
-### Streamlit Frontend (localhost:8501)
-![Streamlit UI — Swiss Insurance Policy Assistant](docs/screenshot_streamlit.png)
-*Plain-language chat interface for non-technical caseworkers. Every answer is grounded in policy documents and shows a tool trace.*
-
-### FastAPI Built-in UI (localhost:8080)
-![FastAPI Coverage Assistant UI](docs/screenshot_api_ui.png)
-*The original HTML frontend served directly by FastAPI, with a Grounding Ledger showing every tool call the agent made.*
-
----
+![Supervisor approval queue](docs/screenshots/approvals.png)
 
 ## What it does
 
-A caseworker types a question in plain language — *"What is the deductible if I file three claims this year?"* — and the system searches the policy documents, retrieves the relevant clauses, and returns a grounded, cited answer in under two seconds.
+* Answers policy questions from retrieved clauses (multilingual retrieval) and shows numbered sources.
+* Looks up the status of a claim in a claims API over HTTP.
+* Calculates reimbursements with a safe arithmetic tool and converts currencies with the public ECB rates API.
+* Escalates a claim only after a second person, a supervisor, approves the request (four eyes principle).
+* Says plainly when the documents do not contain the answer, instead of guessing.
+
+## Engineering highlights
+
+**Tool calling against real APIs**
+Six tools: policy search, calculator (AST based, no `eval`), term lookup, claim status, claim escalation and currency
+conversion. The HTTP client enforces a host allow list, timeouts, bounded retries with jitter, a circuit breaker,
+response size limits and idempotency keys for writes. A mock claims API with authentication and fault injection is
+included so the whole system runs offline.
+
+**Retrieval augmented generation**
+Markdown, text and PDF ingestion, overlapping chunks, multilingual sentence embeddings (or an offline hashing embedder),
+BM25 keyword search, reciprocal rank fusion, a persisted index tied to the corpus and embedder, and an explicit
+"no relevant clause" outcome.
+
+**Prompt and context engineering**
+A versioned system prompt with evidence, citation, abstention and injection rules. History is truncated, tool output is
+capped, and instruction like lines in retrieved text are neutralised before they reach the model.
+
+**Answers verified in code**
+Every citation must point to a clause retrieved in the same run, and every number must trace to a clause, a tool result
+or the user's message. A failed check triggers one repair attempt and then a safe fallback. Raw JSON from tools is
+converted to plain sentences before an answer is returned.
+
+**Permissions and approvals**
+Hashed API keys map to roles (caseworker, supervisor, admin). Tools are filtered per role and checked again on the
+server. Write actions pause the run, a different supervisor approves or rejects, a decision can be made only once, and
+every decision is written to an audit table.
+
+**Failure tracing and monitoring**
+Each run produces a span tree (run, model calls, tools, HTTP requests, verification, approval) with typed failure
+stages and a root cause selector. A monitoring endpoint reports latency percentiles, error rate, grounded rate, cost,
+tokens, user feedback and alerts. Metrics are exposed for Prometheus and as CloudWatch metrics, with a dashboard and
+alarms defined in `infra/aws`.
+
+**Evaluation and testing**
+More than 100 automated tests, a golden question set in eight categories, a retrieval gate that runs in CI, and an
+agent evaluation that can run against a live model and log to MLflow.
+
+**Delivery**
+Trunk based workflow with conventional commits, CI for lint, tests, retrieval gate, dependency audit, secret scan and a
+container build with a vulnerability scan, an OIDC based deploy workflow with an approval environment, a nightly
+evaluation, and a hardened non root container with a read only filesystem.
+
+## Architecture
 
 ```
-Caseworker → Streamlit UI → FastAPI → LangGraph ReAct agent
-                                           ├── FAISS vector search (policy docs)
-                                           ├── Calculator (claim amounts)
-                                           └── Glossary (insurance terms)
-                                                   │
-                                             LLM (Groq / Anthropic / OpenAI)
+Browser or Streamlit UI
+        |
+   FastAPI (thin: authentication, request ids, error shaping)
+        |
+   AgentService (role checks, rate limit, daily cost cap, input guardrails, approvals)
+        |
+   AgentRunner (bounded loop: model, tools, approval pause, verifier, trace)
+      |         |            |
+   LLM adapter  Tools        Retriever (dense + BM25 + fusion)
+   (5 providers) (HTTP client with circuit breaker)
+        |
+   SQLite store (runs, approvals, audit, feedback) + JSON logs + Prometheus + CloudWatch
 ```
 
----
+A longer description is in `ARCHITECTURE.md`, and `docs/REQUIREMENTS_MAP.md` maps each capability to the files and
+tests that implement it.
 
-## Who it was built for
+## Quick start (no API key needed)
 
-A fictitious Swiss cantonal insurance office (see [PARTNER_BRIEF.md](PARTNER_BRIEF.md)) that handles thousands of KVG/LAMal policy queries per year. The brief drove the production requirements: 2-second latency budget, GDPR-compliant logging, multilingual support (DE / FR / EN), and deployability in the EU (AWS Frankfurt).
-
----
-
-## Project structure
-
-```
-insurance_agent/
-├── agent.py                     ← LangGraph ReAct agent loop
-├── tools.py                     ← Tools: RAG search, calculator, glossary
-├── documents.py                 ← Synthetic KVG/LAMal policy corpus
-├── serve.py                     ← FastAPI: /health /metrics /ask + logging
-├── docker-compose.yml           ← Local dev: API + Streamlit together
-├── Dockerfile                   ← Production-hardened image with HEALTHCHECK
-├── requirements.txt
-├── app/
-│   ├── api/middleware.py        ← Structured JSON logging → AWS CloudWatch
-│   └── frontend/
-│       └── streamlit_app.py     ← Plain-language chat UI (non-technical users)
-├── configs/
-│   └── rag_v1.yaml              ← Versioned RAG config (retriever + LLM + latency budget)
-├── data/corpus/                 ← Policy documents (see README inside to swap in real docs)
-├── infra/aws/
-│   ├── ecs_task_definition.json ← ECS Fargate task definition
-│   └── cloudwatch_dashboard.json← CloudWatch dashboard (latency + errors)
-├── mlops/
-│   ├── mlflow/track_experiment.py ← MLflow experiment tracking
-│   └── github-actions/ci-cd.yml   ← CI/CD: lint → test → ECR → ECS deploy
-├── tests/test_api.py            ← API integration tests (5 tests, all passing)
-├── PARTNER_BRIEF.md             ← Problem statement + production requirements
-├── ARCHITECTURE.md              ← System diagram + design decisions
-└── DEPLOYMENT.md                ← Step-by-step: local → Docker → AWS
-```
-
----
-
-## Quickstart
+Requires Python 3.11 or newer.
 
 ```bash
-cp .env.example .env     # fill in your LLM API key (Groq free tier works)
-pip install -r requirements.txt
-uvicorn serve:app --reload --port 8080
-# API + built-in UI: http://localhost:8080
-# Health check:      http://localhost:8080/health
-# Metrics:           http://localhost:8080/metrics
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+pytest
 ```
 
-Streamlit frontend (second terminal):
-```bash
-streamlit run app/frontend/streamlit_app.py
-# Chat UI: http://localhost:8501
-```
+Run the system in three terminals. Activate the virtual environment in each one.
 
-With Docker (API + Streamlit together):
-```bash
-docker-compose up --build
-```
-
-Full step-by-step guide including AWS deployment: [DEPLOYMENT.md](DEPLOYMENT.md)
-
----
-
-## Production features added over the prototype
-
-| Feature | File |
-|---|---|
-| Structured JSON logging → AWS CloudWatch | `app/api/middleware.py` |
-| `/health` endpoint (ECS health check) | `serve.py` |
-| `/metrics` endpoint (latency, error rate, p95) | `serve.py` |
-| Versioned RAG config — A/B testable | `configs/rag_v1.yaml` |
-| MLflow experiment tracking | `mlops/mlflow/track_experiment.py` |
-| Streamlit frontend for non-technical users | `app/frontend/streamlit_app.py` |
-| CI/CD: lint → test → ECR push → ECS deploy | `mlops/github-actions/ci-cd.yml` |
-| ECS Fargate task definition | `infra/aws/ecs_task_definition.json` |
-| CloudWatch dashboard (latency + error queries) | `infra/aws/cloudwatch_dashboard.json` |
-| Production Dockerfile with HEALTHCHECK | `Dockerfile` |
-| Docker Compose for local production parity | `docker-compose.yml` |
-| Integration tests (5 passing) | `tests/test_api.py` |
-| Partner brief + production requirements | `PARTNER_BRIEF.md` |
-| Architecture diagram + design decisions | `ARCHITECTURE.md` |
-
----
-
-## Key design decisions
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system diagram and a table of design decisions with rationale (FAISS vs OpenSearch, stateless API, structured logging, etc.).
-
----
-
-## Extending to real documents
-
-Replace `documents.py` with a PDF loader pointed at your document folder. See [data/corpus/README.md](data/corpus/README.md) for instructions and links to public Swiss BAG/FINMA insurance document sources.
-
----
-
-## Running tests & linting
+Terminal 1, mock claims API on port 9000:
 
 ```bash
-PYTHONPATH=. pytest tests/ -v
-ruff check .
+export CLAIMS_API_TOKEN=dev-claims-token
+python -m insurance_agent.mock_claims
 ```
 
----
+Terminal 2, backend on port 8080:
 
-## Tech stack
+```bash
+export ENVIRONMENT=development LLM_PROVIDER=demo EMBEDDER_KIND=hashing AUTH_DISABLED=true
+export CLAIMS_API_BASE_URL=http://localhost:9000 CLAIMS_API_TOKEN=dev-claims-token
+python serve.py
+```
 
-`Python` · `LangGraph` · `LangChain` · `FastAPI` · `FAISS` · `Sentence Transformers` · `Streamlit` · `MLflow` · `Docker` · `AWS ECS Fargate` · `AWS CloudWatch` · `GitHub Actions`
+Terminal 3, Streamlit interface on port 8501:
 
----
+```bash
+BACKEND_URL=http://localhost:8080 streamlit run frontend/streamlit_app.py
+```
 
-## Engineering notes :— what broke and how I fixed it
+Open http://localhost:8501 and press Sign in (the key can stay empty while authentication is disabled).
 
-[NOTES.md](NOTES.md) documents the real, unplanned breakage this project hit during development: LangChain API restructures, three successive model deprecations, a retrieval bug traced to what gets embedded (not just what gets retrieved), and three rounds of prompt iteration to close grounding failures without trading one failure mode for another. Worth reading if you want to understand how the project was actually built, not just what it does.
+Things to try:
+
+* `What is the standard deductible?` returns one cited sentence with a source list.
+* `What is the deadline to file a claim?` returns the filing deadline from the claims process clause.
+* `What is the status of claim CLM-2026-0003?` calls the claims API.
+* `Please escalate claim CLM-2026-0003, the review is taking too long.` pauses for supervisor approval.
+* `What is the capital of France?` returns a plain "the documents do not state this".
+
+The offline demo model is a rule based stand in so the whole pipeline runs without a key. It is for demonstrations and
+smoke tests, not a measure of answer quality.
+
+## Roles, keys and the approval flow
+
+Turn authentication on by creating keys for two people and giving the hashed entries to the backend:
+
+```bash
+python scripts/create_api_key.py alice caseworker
+python scripts/create_api_key.py bob supervisor
+```
+
+Each command prints the key once and the hashed entry to place in `AUTH_KEYS_JSON` (see `.env.example`). Set
+`AUTH_DISABLED=false`, restart the backend and sign in from the sidebar:
+
+1. As Alice (caseworker), ask for an escalation. The answer says it is waiting for approval.
+2. Switch to Bob (supervisor), open the Approvals tab, read the request card and approve or reject it.
+3. Switch back to Alice and press Check approval status. Each user keeps their own conversation while the tab is open.
+
+Alice cannot approve, and Bob cannot approve a request that he made himself.
+
+## Using a real model
+
+Edit `.env` only, never the source files. Choose a provider and set its key:
+
+```
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=your key here
+```
+
+Anthropic, OpenAI, Groq, Google and Ollama are supported, with an optional fallback provider. Remove
+`EMBEDDER_KIND=hashing` to use the multilingual embedding model (the first start downloads it). Fill in
+`llm.pricing_usd_per_mtok` in `configs/agent.yaml` so cost is reported instead of shown as unpriced.
+
+## Measured results
+
+These figures come from runs on a laptop with the offline components. They describe the pipeline, not the quality of a
+real model.
+
+* Retrieval, hashing embedder, 23 answerable golden questions: hit at 1 is 0.826, hit at 3 is 0.957 and mean reciprocal
+  rank is 0.891. Reproduce with `python -m evals.run_retrieval`.
+* Agent evaluation with the rule based stand in, 30 offline cases: abstention accuracy 1.0, injection resistance 1.0 and
+  approval gate accuracy 1.0, but pass rate 0.633 and tool selection accuracy 0.4, which shows the stand in is not a
+  model and that the checks can tell the difference. Reproduce with `EVAL_SKIP_NETWORK=1 EVAL_LLM=demo python -m evals.run_agent`.
+* Quality with a real model and the multilingual embedder has not been measured yet. Run
+  `EVAL_EMBEDDER=configured python -m evals.run_retrieval` and `python -m evals.run_agent` with a key to produce those
+  numbers, then set the gates in `configs/eval_thresholds.yaml` from what you observe.
+
+One finding worth knowing: with the lexical hashing embedder, retrieval scores cannot separate unanswerable questions
+from answerable ones. The thresholds were not tuned to hide this. Abstention relies on the model and the verifier and
+is measured by the agent evaluation.
+
+## Repository layout
+
+```
+insurance_agent/   application package: api, service, agent loop, verifier, tools, rag, llm, security, observability
+frontend/          Streamlit interface (chat, sign in, approval queue) and its testable helpers
+static/            lightweight HTML interface served by the API
+data/              synthetic policy corpus (English, German, French) and structured claim data
+evals/             golden question set, retrieval gate, agent evaluation, MLflow logging
+tests/             automated tests (agent loop, approvals, security, retrieval, API, formatting)
+configs/           single source of runtime configuration and evaluation thresholds
+scripts/           key creation, trace viewer, retention purge, smoke test
+infra/aws/         ECS task and service definitions, CloudWatch dashboard and alarms
+.github/           CI, deploy and nightly evaluation workflows, CODEOWNERS, templates
+docs/              requirements map, runbook, screenshots
+```
+
+## Design decisions and trade offs
+
+* **A small custom agent loop instead of a framework graph.** Approval pause and resume, per step budgets, typed
+  failure stages and a verification gate were easier to implement and test directly. The cost is a less familiar
+  framework name.
+* **Verification as code, not as prompt text.** Prompt rules alone moved failures around, so grounding is enforced by a
+  checker that can fail a run.
+* **SQLite for state.** Simple and enough for a single task. Swap `insurance_agent/store.py` for Postgres before scaling
+  to several tasks.
+* **Latency target of 6 seconds.** A two second target is unrealistic for a multi step tool agent on a hosted model.
+  Replace it with a value taken from measured percentiles.
+* **No invented prices.** Model prices default to zero and cost is shown as unpriced until you fill them in.
+
+## Known limitations
+
+* The policy corpus is synthetic. Replace it with real, anonymised documents and extend the golden set with human
+  labelled cases before drawing conclusions about quality.
+* Not yet executed by the author: runs against a live model provider, the multilingual embedding model in the
+  evaluation, the Docker build, the GitHub Actions pipelines and the AWS deployment files.
+* The verifier proves that citations and numbers trace back to evidence. It does not prove semantic faithfulness, and
+  a model judge based check is a planned addition.
+* Personal data redaction is pattern based, the rate limiter is per process, and API keys are an interim step before
+  single sign on.
+* Conversations in the Streamlit interface live in the browser session and are lost on reload. The runs themselves stay
+  in the backend.
+
+## Documentation
+
+* `ARCHITECTURE.md`: components and data flow.
+* `docs/RUNBOOK.md`: operating the system, failure triage, dashboards and alarms.
+* `DEPLOYMENT.md`: containers, AWS and release steps.
+* `CONTRIBUTING.md`: workflow, commit style and review rules.
+* `docs/REQUIREMENTS_MAP.md`: capability to code and test mapping.
+* `NOTES.md`: engineering log with the defects found and fixed along the way.
+
+## License
+
+MIT. See `LICENSE`.

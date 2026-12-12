@@ -1,34 +1,28 @@
 {
   "widgets": [
-    {
-      "type": "metric",
-      "properties": {
-        "title": "API Latency (p95)",
-        "metrics": [
-          ["InsuranceAgent", "latency_ms", "percentile", "p95"]
-        ],
-        "period": 60,
-        "stat": "p95",
-        "view": "timeSeries"
-      }
-    },
-    {
-      "type": "log",
-      "properties": {
-        "title": "Request Errors (5xx)",
-        "query": "SOURCE '/ecs/insurance-agent' | fields @timestamp, path, status_code, latency_ms | filter status_code >= 500 | sort @timestamp desc | limit 50",
-        "region": "eu-central-1",
-        "view": "table"
-      }
-    },
-    {
-      "type": "log",
-      "properties": {
-        "title": "Slow Requests (> 2000ms)",
-        "query": "SOURCE '/ecs/insurance-agent' | fields @timestamp, path, latency_ms, request_id | filter latency_ms > 2000 | sort latency_ms desc | limit 20",
-        "region": "eu-central-1",
-        "view": "table"
-      }
-    }
+    {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {
+      "title": "Response time (active run latency, ms)", "region": "eu-central-1", "view": "timeSeries", "period": 300,
+      "metrics": [["InsuranceAgent", "run_latency_ms", "Service", "insurance-agent", {"stat": "p50", "label": "p50"}],
+                  ["...", {"stat": "p95", "label": "p95"}], ["...", {"stat": "p99", "label": "p99"}]]}},
+    {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {
+      "title": "Accuracy proxies: grounded rate & run error rate", "region": "eu-central-1", "view": "timeSeries", "period": 300,
+      "metrics": [["InsuranceAgent", "run_grounded", "Service", "insurance-agent", {"stat": "Average", "label": "grounded rate"}],
+                  [".", "run_error", ".", ".", {"stat": "Average", "label": "error rate"}]],
+      "yAxis": {"left": {"min": 0, "max": 1}}}},
+    {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {
+      "title": "Cost: USD per hour (0 until llm.pricing_usd_per_mtok is filled in)", "region": "eu-central-1", "view": "timeSeries", "period": 3600,
+      "metrics": [["InsuranceAgent", "run_cost_usd", "Service", "insurance-agent", {"stat": "Sum", "label": "USD / h"}]]}},
+    {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {
+      "title": "Tokens per hour", "region": "eu-central-1", "view": "timeSeries", "period": 3600,
+      "metrics": [["InsuranceAgent", "run_tokens", "Service", "insurance-agent", {"stat": "Sum"}]]}},
+    {"type": "log", "x": 0, "y": 12, "width": 24, "height": 6, "properties": {
+      "title": "Failures traced to their source (root-cause span)", "region": "eu-central-1", "view": "table",
+      "query": "SOURCE '/ecs/insurance-agent' | fields @timestamp, stage, root_cause_span, root_cause_message, run_id, trace_id | filter event = 'run_failure' | sort @timestamp desc | limit 50"}},
+    {"type": "log", "x": 0, "y": 18, "width": 12, "height": 6, "properties": {
+      "title": "Failing spans by stage (what breaks most)", "region": "eu-central-1", "view": "table",
+      "query": "SOURCE '/ecs/insurance-agent' | filter logger = 'insurance_agent.trace' and status = 'error' | parse error '\"stage\": \"*\"' as stage | stats count() as n by name, stage | sort n desc"}},
+    {"type": "log", "x": 12, "y": 18, "width": 12, "height": 6, "properties": {
+      "title": "Slow requests (> 6000 ms)", "region": "eu-central-1", "view": "table",
+      "query": "SOURCE '/ecs/insurance-agent' | filter event = 'http_request' and latency_ms > 6000 | fields @timestamp, path, status, latency_ms, request_id | sort latency_ms desc | limit 20"}}
   ]
 }
