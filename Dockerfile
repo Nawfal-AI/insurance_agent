@@ -10,9 +10,17 @@ RUN pip install --prefix=/install -r requirements.txt
 FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080 HF_HOME=/opt/hf \
     DATABASE_PATH=/var/lib/agent/agent.db ENVIRONMENT=production
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
+# Pull in Debian security patches released after the base image was built (e.g. the OpenSSL CVEs Trivy flags).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
  && mkdir -p /var/lib/agent /opt/hf && chown app /var/lib/agent
 COPY --from=builder /install /usr/local
+# setuptools and wheel are build-time tools that python:3.11-slim ships (setuptools bundles jaraco.context).
+# The runtime never imports them, and the shipped versions carry HIGH CVEs (CVE-2026-23949, CVE-2026-24049).
+# Removing them also shrinks the attack surface of the final image.
+RUN pip uninstall -y setuptools wheel
 WORKDIR /app
 COPY insurance_agent ./insurance_agent
 COPY configs ./configs
